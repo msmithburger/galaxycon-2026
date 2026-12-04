@@ -1,5 +1,5 @@
 // Offline support: keeps the app and fonts on the phone. Sync calls to api.github.com are never cached.
-const CACHE = 'gcc26-59e82eae15';
+const CACHE = 'gcc26-171aa57254';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
