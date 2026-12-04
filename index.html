@@ -74,6 +74,8 @@ button{cursor:pointer}
 .days button small{display:block;font:500 12px/1.2 Barlow,sans-serif;color:var(--mute);margin-top:3px}
 .days button[aria-pressed=true]{border-color:var(--blue);background:var(--blue);color:#fff}
 .days button[aria-pressed=true] small{color:#fff;opacity:.9}
+.days.dim button[aria-pressed=true]{background:var(--card);color:var(--ink);border-color:var(--line)}
+.days.dim button[aria-pressed=true] small{color:var(--mute)}
 .row2{display:flex;gap:8px}
 .row2 input{flex:1;font-size:16px;min-height:44px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg)}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
@@ -115,6 +117,8 @@ main .wrap{padding-top:6px;padding-bottom:110px}
 .dayh{font:800 26px/1.1 "Barlow Condensed",sans-serif;margin:22px 0 4px}
 .warnline{font-size:13px;color:var(--pink);font-weight:600;margin-top:3px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.offnote{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 2px;padding:8px 8px 8px 12px;border-radius:12px;background:var(--pinkbg);color:var(--ink);font-size:14px;font-weight:600}
+.offnote .ghost{min-height:38px;flex:none}
 </style>
 <main id="main"><div class="wrap" id="view"></div><p class="wrap fine foot">Unofficial family schedule, made from GalaxyCon’s official schedule PDF. Times can change at the con.</p></main>
 
@@ -204,25 +208,34 @@ eye:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c1-1.5 5-6 10-6s9
 const roomBits=e=>{const r=ROOMS[e.r];return '<span>'+esc(e.r)+'</span>'+(r?'<span>'+esc(r[0])+(r[1]?', '+r[1]:'')+'</span>':'')+(e.p?'<span class="paid">Extra cost</span>':'')};
 const evRow=(e,showTime)=>{const on=picked.has(e.i),hid=hidden.has(e.i);return '<div class="ev'+(on?' on':'')+'" style="--c:'+CATS[e.c][1]+'"><div><div class="ttl" data-open="'+e.i+'">'+esc(e.t)+'</div><div class="meta">'+(showTime?'<span>'+span(e)+'</span>':(e.e!=null?'<span>Until '+fmt(e.e)+'</span>':''))+roomBits(e)+'</div>'+(showTime&&e.warn?'<div class="warnline">'+esc(e.warn)+'</div>':'')+'</div><div class="acts">'+(hid?'<button class="ib" data-unhide="'+e.i+'" aria-label="Unhide">'+ICON.eye+'</button>':'<button class="ib pk" data-pick="'+e.i+'" aria-pressed="'+on+'" aria-label="Pick">'+ICON.star+'</button><button class="ib" data-hide="'+e.i+'" aria-label="Hide">'+ICON.off+'</button>')+'</div></div>'};
 
-function filtered(){const q=ui.q.trim().toLowerCase();return EV.filter(e=>e.d===ui.day&&!hidden.has(e.i)&&ui.cats.includes(e.c)&&(!q||e.t.toLowerCase().includes(q)||e.r.toLowerCase().includes(q)||(ROOMS[e.r]||[''])[0].toLowerCase().includes(q)||(DESC&&DESC.d[e.i]||'').toLowerCase().includes(q)))}
+const matchQ=(e,q)=>e.t.toLowerCase().includes(q)||e.r.toLowerCase().includes(q)||(ROOMS[e.r]||[''])[0].toLowerCase().includes(q)||(DESC&&DESC.d[e.i]||'').toLowerCase().includes(q);
+/* With a search, look across all three days and every category; without one, the selected day and categories. Hidden stays hidden. */
+function filtered(){const q=ui.q.trim().toLowerCase();if(q)return EV.filter(e=>!hidden.has(e.i)&&matchQ(e,q));return EV.filter(e=>e.d===ui.day&&!hidden.has(e.i)&&ui.cats.includes(e.c))}
 
 function renderBar(){
 $('days').innerHTML=DAYS.map((d,i)=>'<button type="button" data-day="'+i+'" aria-pressed="'+(ui.day===i)+'">'+d.n+'<small>'+d.l+'</small></button>').join('');
 const showBar=view==='schedule'||view==='timeline';$('bar').hidden=!showBar;
 $('searchrow').hidden=view!=='schedule';$('tlmode').hidden=view!=='timeline';
 const base=EV.filter(e=>e.d===ui.day&&!hidden.has(e.i));
-$('chips').hidden=view==='timeline'&&ui.tl==='picks';
+const searching=view==='schedule'&&!!ui.q.trim();$('chips').hidden=(view==='timeline'&&ui.tl==='picks')||searching;$('days').classList.toggle('dim',searching);
 $('chips').innerHTML=Object.entries(CATS).map(([k,v])=>'<button class="chip" type="button" data-cat="'+k+'" aria-pressed="'+ui.cats.includes(k)+'" style="--c:'+v[1]+'"><span class="dot"></span>'+v[0]+' '+base.filter(e=>e.c===k).length+'</button>').join('');
 $('tm-picks').setAttribute('aria-pressed',ui.tl==='picks');$('tm-all').setAttribute('aria-pressed',ui.tl==='all');
 ['schedule','timeline','picks','hidden'].forEach(v=>$('t-'+v).setAttribute('aria-selected',v===view));
 $('n-picks').textContent=picked.size;$('n-hidden').textContent=hidden.size;
 }
 
+function slotsHtml(list){const g=new Map();list.slice().sort((a,b)=>a.s-b.s||a.t.localeCompare(b.t)).forEach(e=>{if(!g.has(e.s))g.set(e.s,[]);g.get(e.s).push(e)});
+return [...g].map(([s,es])=>{const [t,ap]=hm(s);return '<section class="slot"><div class="time">'+t+'<small>'+ap+'</small></div><div class="evs">'+es.map(e=>evRow(e,false)).join('')+'</div></section>'}).join('')}
+function offNote(){const off=Object.keys(CATS).filter(k=>!ui.cats.includes(k));if(!off.length)return '';const n=EV.filter(e=>e.d===ui.day&&!hidden.has(e.i)&&off.includes(e.c)).length;
+return '<div class="offnote"><span>Not showing '+off.map(k=>CATS[k][0]).join(', ')+(n?' ('+n+' today)':'')+'</span><button class="ghost" id="showall" type="button">Show all</button></div>'}
 function renderSchedule(){
-const list=filtered();$('bulk').textContent=bulkArmed?'Tap again: hide '+list.length:'Hide shown';$('bulk').classList.toggle('warn',bulkArmed);
-if(!list.length){$('view').innerHTML='<p class="empty">Nothing matches. Clear the search or turn a category back on.</p>';return}
-const g=new Map();list.sort((a,b)=>a.s-b.s||a.t.localeCompare(b.t)).forEach(e=>{if(!g.has(e.s))g.set(e.s,[]);g.get(e.s).push(e)});
-$('view').innerHTML=[...g].map(([s,es])=>{const [t,ap]=hm(s);return '<section class="slot"><div class="time">'+t+'<small>'+ap+'</small></div><div class="evs">'+es.map(e=>evRow(e,false)).join('')+'</div></section>'}).join('');
+const qq=ui.q.trim(),q=qq.toLowerCase(),list=filtered();$('bulk').textContent=bulkArmed?'Tap again: hide '+list.length:'Hide shown';$('bulk').classList.toggle('warn',bulkArmed);
+let note='';
+if(q){const hn=EV.filter(e=>hidden.has(e.i)&&matchQ(e,q)).length;note='<p class="fine" style="margin:12px 0 0">Searching all 3 days.'+(hn?' '+hn+(hn===1?' hidden session also matches':' hidden sessions also match')+'; they stay on the Hidden tab.':'')+'</p>'}
+if(!q)note=offNote();
+if(!list.length){$('view').innerHTML=note+'<p class="empty">'+(q?'No sessions you haven’t hidden match “'+esc(qq)+'”.':'Nothing matches. Turn a category back on.')+'</p>';return}
+if(!q)note=offNote();
+$('view').innerHTML=q?note+DAYS.map((d,i)=>{const es=list.filter(e=>e.d===i);return es.length?'<h2 class="dayh">'+d.n+', '+d.l+' <small style="font-size:16px;color:var(--mute)">'+es.length+'</small></h2>'+slotsHtml(es):''}).join(''):note+slotsHtml(list);
 }
 
 function withWarnings(list){return list.map(e=>{const o=list.filter(x=>x!==e&&x.d===e.d&&x.s<endOf(e)&&e.s<endOf(x));return Object.assign({},e,{warn:o.length?'Overlaps: '+o.map(x=>x.t).slice(0,2).join('; ')+(o.length>2?' and '+(o.length-2)+' more':''):''})})}
@@ -246,7 +259,7 @@ if(!list.length){$('view').innerHTML='<p class="empty">'+(ui.tl==='picks'?'No pi
 const lanes=[];list.forEach(e=>{const h=Math.max((endOf(e)-e.s)*PX,26);let li=lanes.findIndex(end=>end<=e.s*PX);if(li<0){li=lanes.length;lanes.push(0)}lanes[li]=e.s*PX+h+2;e._l=li;e._h=h});
 const t0=Math.floor(list[0].s/60)*60,t1=Math.ceil(Math.max(...list.map(e=>e.s+Math.max(endOf(e)-e.s,26/PX)))/60)*60;
 const W=Math.max(($('view').clientWidth||372)-32-58,lanes.length*150),lw=W/lanes.length;
-let h='<div class="tl"><div class="tlin" style="height:'+((t1-t0)*PX+20)+'px;width:'+W+'px">';
+let h=(ui.tl==='all'?offNote():'')+'<div class="tl"><div class="tlin" style="height:'+((t1-t0)*PX+20)+'px;width:'+W+'px">';
 for(let m=t0;m<=t1;m+=60)h+='<div class="hr" style="top:'+((m-t0)*PX)+'px"><span>'+hm(m).join(' ')+'</span></div>';
 const nowd=DAYS.findIndex(d=>d.date===ymd);if(nowd===ui.day){let nm=today.getHours()*60+today.getMinutes();if(nm<360)nm+=1440;if(nm>=t0&&nm<=t1)h+='<div class="now" style="top:'+((nm-t0)*PX)+'px"><span>Now</span></div>'}
 h+=list.map(e=>'<button type="button" class="blk'+(picked.has(e.i)?' on':'')+'" data-open="'+e.i+'" style="--c:'+CATS[e.c][1]+';top:'+((e.s-t0)*PX)+'px;height:'+e._h+'px;left:'+(e._l*lw+3)+'px;width:'+(lw-6)+'px"><b>'+fmt(e.s)+'</b><span class="bt">'+esc(e.t)+'</span></button>').join('');
@@ -356,7 +369,7 @@ const closeSheet=()=>{$('sheet').classList.remove('open');sheetId=null};
 document.addEventListener('click',ev=>{
 const b=ev.target.closest('button,[data-open]');if(!b)return;const d=b.dataset;
 if(d.v){view=d.v;location.hash=view;bulkArmed=unhideArmed=false;render();window.scrollTo(0,0);return}
-if(d.day!=null){ui.day=+d.day;store.set('gcc26.dayset',ymd);saveUi();bulkArmed=false;render();return}
+if(d.day!=null){if(ui.q.trim()&&view==='schedule'){ui.q='';$('q').value=''}ui.day=+d.day;store.set('gcc26.dayset',ymd);saveUi();bulkArmed=false;render();return}
 if(d.cat){const i=ui.cats.indexOf(d.cat);i<0?ui.cats.push(d.cat):ui.cats.splice(i,1);saveUi();bulkArmed=false;render();return}
 if(d.pick){const v=!picked.has(d.pick);change('picked',[d.pick],v);toast((v?'Picked: ':'Unpicked: ')+BY[d.pick].t,()=>change('picked',[d.pick],!v));return}
 if(d.hide){const was=picked.has(d.hide);change('hidden',[d.hide],true);toast('Hidden: '+BY[d.hide].t,()=>{change('hidden',[d.hide],false);if(was)change('picked',[d.hide],true)});return}
@@ -366,6 +379,7 @@ switch(b.id){
 case 'bulk':{if(!bulkArmed){bulkArmed=true;renderSchedule();setTimeout(()=>{if(bulkArmed){bulkArmed=false;if(view==='schedule')renderSchedule()}},4000);return}bulkArmed=false;const ids=filtered().map(e=>e.i),was=ids.filter(i=>picked.has(i));change('hidden',ids,true);toast('Hid '+ids.length+' sessions',()=>{change('hidden',ids,false);change('picked',was,true)});return}
 case 'unall':{if(!unhideArmed){unhideArmed=true;renderHidden();setTimeout(()=>{if(unhideArmed){unhideArmed=false;if(view==='hidden')renderHidden()}},4000);return}unhideArmed=false;const ids=[...hidden];change('hidden',ids,false);toast('Unhid '+ids.length+' sessions',()=>change('hidden',ids,true));return}
 case 'copy':{const txt=DAYS.map((d,i)=>{const es=EV.filter(e=>picked.has(e.i)&&e.d===i).sort((a,b)=>a.s-b.s);return es.length?d.n+', '+d.l+'\n'+es.map(e=>span(e)+'  '+e.t+' ('+e.r+')').join('\n'):''}).filter(Boolean).join('\n\n');navigator.clipboard.writeText(txt).then(()=>toast('Copied our picks',null),()=>toast('Copy was blocked here',null));return}
+case 'showall':ui.cats=Object.keys(CATS);saveUi();render();return;
 case 'tm-picks':ui.tl='picks';saveUi();render();return;
 case 'tm-all':ui.tl='all';saveUi();render();return;
 case 'sh-pick':{const id=sheetId,v=!picked.has(id);change('picked',[id],v);openSheet(id);return}
@@ -383,7 +397,7 @@ case 'ss-install':if(bip){bip.prompt();bip.userChoice.finally(()=>{bip=null;rend
 case 'toast-u':if(undoFn){undoFn();undoFn=null}$('toast').classList.remove('show');return;
 }
 });
-$('q').value=ui.q;$('q').addEventListener('input',()=>{ui.q=$('q').value;saveUi();bulkArmed=false;renderSchedule()});
+$('q').value=ui.q;$('q').addEventListener('input',()=>{ui.q=$('q').value;saveUi();bulkArmed=false;render()});
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['schedule','timeline','picks','hidden'].includes(h)&&h!==view){view=h;render()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();closeSS()}if(e.key==='Enter'&&e.target.id==='ss-key')saveKey()});
 let rt=null;const ro=new ResizeObserver(()=>{if(view==='timeline'){clearTimeout(rt);rt=setTimeout(renderTimeline,150)}});ro.observe($('main'));
